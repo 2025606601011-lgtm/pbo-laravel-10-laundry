@@ -1,9 +1,6 @@
-nama: FREDA ADI WARDANA
-NIM :2025606601011
-KELAS :A
-
-
-
+nama:FREDA ADI WARDANA
+nim :2025606601011
+kelas:A
 
 # LaundryPro — Sistem Informasi Laundry.
 
