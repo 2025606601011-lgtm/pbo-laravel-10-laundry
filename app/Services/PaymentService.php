@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Domain\Payments\PaymentMethodFactory;
 use App\Domain\Transactions\BillSummary;
 use App\Exceptions\OverpaymentException;
 use App\Models\Order;
@@ -20,6 +21,8 @@ class PaymentService
      */
     public function recordPayment(Order $order, float $amount, string $method, string $paymentDate, ?string $notes = null): Payment
     {
+        // Validasi & resolusi metode via domain PaymentMethod (Abstraction/Polymorphism)
+        $methodObj = PaymentMethodFactory::make($method);
         return DB::transaction(function () use ($order, $amount, $method, $paymentDate, $notes) {
             /** @var Order $locked */
             $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();

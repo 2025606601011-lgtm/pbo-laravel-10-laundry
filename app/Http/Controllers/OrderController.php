@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Service;
+use App\Models\StatusHistory;
 use App\Services\TransactionService;
 use App\Exceptions\ServiceInactiveException;
 use App\Exceptions\InvalidQuantityException;
@@ -177,8 +178,14 @@ class OrderController extends Controller
             ]
         );
 
-        $order->update([
-            'status' => $validated['status'],
+        $from = $order->status;
+        $order->update(['status' => $validated['status']]);
+
+        StatusHistory::create([
+            'order_id' => $order->id,
+            'changed_by' => $request->user()->id,
+            'from_status' => $from,
+            'to_status' => $validated['status'],
         ]);
 
         return redirect()

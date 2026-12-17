@@ -11,4 +11,13 @@ trait LogsActivity
     {
         Log::info("[LaundryPro] {$message}", $context);
     }
+
+    /**
+     * Destructor: dipanggil PHP saat objek yang memakai trait ini dilepas
+     * (di Laravel umumnya saat akhir request). Mencatat penutup aktivitas.
+     */
+    public function __destruct()
+    {
+        Log::info('[LaundryPro] Objek service dilepas.', ['class' => static::class]);
+    }
 }

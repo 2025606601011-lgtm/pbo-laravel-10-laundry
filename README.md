@@ -68,7 +68,7 @@ app/
 │   └── Transactions/        # InvoiceNumberGenerator, BillSummary
 ├── Interfaces/              # PricingInterface, PayableInterface, ReportableInterface
 ├── Traits/                  # FormatsRupiah, LogsActivity
-├── Exceptions/              # LaundryException + 4 custom exception
+├── Exceptions/              # LaundryException + 5 custom exception
 ├── Services/                # TransactionService, PaymentService, ReportService
 ├── Http/
 │   ├── Controllers/         # Controller tipis — delegasi ke Service/Domain
@@ -95,6 +95,7 @@ docs/screenshots/            # dokumentasi screenshot
 | `orders` | order_code (unik), customer_id, order_date, estimated_finish, status, total_price, notes | `belongsTo` customer; `hasMany` order_details, payments |
 | `order_details` | order_id, service_id, quantity, unit_price (snapshot), subtotal | `belongsTo` order & service |
 | `payments` | order_id, payment_code (unik), payment_date, amount, method, status | `belongsTo` order |
+| `status_histories` | order_id, changed_by, from_status, to_status | `belongsTo` order & user |
 
 Catatan: `unit_price` disimpan sebagai **snapshot** di `order_details` sehingga perubahan tarif layanan tidak mengubah histori transaksi.
 
@@ -105,22 +106,22 @@ Catatan: `unit_price` disimpan sebagai **snapshot** di `order_details` sehingga 
 | 1 | Pengenalan PBO & Laravel | Project Laravel 12 jalan, `.env`+MySQL, git | seluruh project |
 | 2 | Class & Object (≥5 class custom) | `KiloanService`, `SatuanService`, `LaundryServiceFactory`, `BillSummary`, `InvoiceNumberGenerator`, `ReportService` | `app/Domain/**`, `app/Services/**` |
 | 3 | Property & Method | `calculate()`, `describe()`, `remainingAmount()`, `isPaidOff()`, `summary()` | `app/Domain/Services/*`, `app/Domain/Transactions/BillSummary.php` |
-| 4 | Constructor | Constructor wajib berparameter: `BillSummary`, `ReportService`, `LaundryService` | `app/Domain/Transactions/BillSummary.php`, `app/Services/ReportService.php`, `app/Domain/Services/LaundryService.php` |
+| 4 | Constructor & Destructor | Constructor wajib: `BillSummary`, `ReportService`, `LaundryService`; Destructor `__destruct()` di trait `LogsActivity` | `app/Domain/Transactions/BillSummary.php`, `app/Services/ReportService.php`, `app/Domain/Services/LaundryService.php`, `app/Traits/LogsActivity.php` |
 | 5 | Encapsulation | Properti `private`/`protected` + getter tervalidasi | `app/Domain/Services/LaundryService.php`, `app/Domain/Transactions/BillSummary.php` |
-| 6 | Inheritance | `LaundryService` → `KiloanService`, `SatuanService` | `app/Domain/Services/` |
+| 6 | Inheritance | `LaundryService` → `KiloanService`, `SatuanService`; `PaymentMethod` → `CashPayment`, `TransferPayment`, `QrisPayment` | `app/Domain/Services/`, `app/Domain/Payments/` |
 | 7 | Polymorphism | `calculate()` & `describe()` perilaku beda per jenis layanan | `KiloanService.php` vs `SatuanService.php` via `PricingInterface` |
 | 8 | Abstraction | `abstract class LaundryService`, `abstract class LaundryException` | `app/Domain/Services/LaundryService.php`, `app/Exceptions/LaundryException.php` |
 | 9 | Interface | `PricingInterface`, `PayableInterface`, `ReportableInterface` | `app/Interfaces/` |
-| 10 | Static, Final, Trait | `InvoiceNumberGenerator::next()` static; `final` pada `KiloanService`, `SatuanService`, `BillSummary`; trait `FormatsRupiah`, `LogsActivity` | `app/Domain/Transactions/InvoiceNumberGenerator.php`, `app/Traits/` |
+| 10 | Static, Final, Trait | `InvoiceNumberGenerator::next()` static; `final` pada service domain; trait `FormatsRupiah`, `LogsActivity` | `app/Domain/Transactions/InvoiceNumberGenerator.php`, `app/Traits/` |
 | 11 | Exception Handling | `LaundryException` (abstract) + `InvalidQuantityException`, `OverpaymentException`, `ServiceInactiveException`, `InvalidStatusTransitionException` — ditangkap di Controller → pesan validasi | `app/Exceptions/`, `OrderController`, `PaymentController` |
-| 12 | Relasi Objek & Database | 6 tabel, relasi Eloquent (customer↔orders↔details↔payments) | `app/Models/`, `database/migrations/` |
+| 12 | Relasi Objek & Database | 7 tabel, relasi Eloquent (customer↔orders↔details↔payments) | `app/Models/`, `database/migrations/` |
 | 13 | MVC & Service Layer | Controller tipis → `TransactionService`, `PaymentService`, `ReportService` → Domain → Model | `app/Http/Controllers/`, `app/Services/` |
 | 14 | Testing & Publikasi | Feature test (auth, role, CRUD, order, payment) + Unit test PBO; commit bertahap; README ini | `tests/`, git history |
 
 ### Catatan transparan terhadap rubrik
-- **Destructor:** PHP destructor jarang dipakai di Laravel; kelas `LogsActivity` trait mencatat aktivitas via `Log`. Jika dosen mewajibkan `__destruct()` eksplisit, tambahkan di `BillSummary` atau class logger — tandai untuk dilengkapi.
-- **`status_histories`:** implementasi saat ini mencatat perubahan status langsung di `orders.status` tanpa tabel histori terpisah. Jika diwajibkan, perlu migration tambahan.
-- **`PaymentMethod`/`CashPayment`/`TransferPayment`:** pembayaran saat ini memakai enum method (`tunai`/`transfer`/`qris`) + `PaymentService`. Struktur class `PaymentMethod` inheritance belum dibuat — dapat ditambah bila diminta.
+- **Destructor:** `__destruct()` ada di trait `LogsActivity` (`app/Traits/LogsActivity.php`) — dipanggil PHP saat objek service dilepas; mencatat penutupan aktivitas ke log.
+- **`status_histories`:** sudah ada tabel `status_histories` — setiap perubahan status order dicatat (from/to/changed_by) di `OrderController::updateStatus`.
+- **`PaymentMethod`:** `abstract PaymentMethod` + `CashPayment`, `TransferPayment`, `QrisPayment` + `PaymentMethodFactory` di `app/Domain/Payments/` — dipakai `PaymentService::recordPayment()` untuk validasi & resolusi metode.
 
 ## Pengujian
 

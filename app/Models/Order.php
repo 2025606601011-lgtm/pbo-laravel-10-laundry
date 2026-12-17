@@ -72,6 +72,14 @@ class Order extends Model
     /**
      * Pembayaran terbaru untuk order ini.
      */
+    /**
+     * Riwayat perubahan status cucian order ini.
+     */
+    public function statusHistories(): HasMany
+    {
+        return $this->hasMany(StatusHistory::class);
+    }
+
     public function latestPayment(): HasOne
     {
         return $this->hasOne(Payment::class)->latestOfMany();
