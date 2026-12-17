@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Service;
+use App\Services\TransactionService;
+use App\Exceptions\ServiceInactiveException;
+use App\Exceptions\InvalidQuantityException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -110,60 +113,34 @@ class OrderController extends Controller
             ]
         );
 
-        $serviceIds = collect($validated['items'])
-            ->pluck('service_id')
-            ->unique()
-            ->all();
-
-        $servicesById = Service::query()
-            ->whereIn('id', $serviceIds)
-            ->get()
-            ->keyBy('id');
-
-        $detailPayloads = [];
-        $totalPrice = 0.0;
+        $items = collect($validated['items'])->map(fn ($i) => [
+            'service_id' => (int) $i['service_id'],
+            'quantity' => (float) $i['quantity'],
+            'notes' => $i['notes'] ?? null,
+        ])->all();
 
         foreach ($validated['items'] as $index => $item) {
-            /** @var Service|null $service */
-            $service = $servicesById->get((int) $item['service_id']);
-
-            if (! $service || ! $service->is_active) {
+            $svc = Service::find((int) $item['service_id']);
+            if (! $svc || ! $svc->is_active) {
                 throw ValidationException::withMessages([
                     "items.{$index}.service_id" => 'Layanan yang dipilih sedang tidak aktif atau tidak tersedia.',
                 ]);
             }
-
-            $quantity = round((float) $item['quantity'], 2);
-            // Snapshot harga layanan saat transaksi dibuat agar perubahan tarif di masa depan tidak mengubah histori transaksi.
-            $unitPrice = round((float) $service->price, 2);
-            $subtotal = round($quantity * $unitPrice, 2);
-
-            $detailPayloads[] = [
-                'service_id' => $service->id,
-                'quantity' => $quantity,
-                'unit_price' => $unitPrice,
-                'subtotal' => $subtotal,
-                'notes' => $item['notes'] ?? null,
-            ];
-
-            $totalPrice = round($totalPrice + $subtotal, 2);
         }
 
-        $order = DB::transaction(function () use ($validated, $detailPayloads, $totalPrice): Order {
-            $order = Order::create([
-                'order_code' => Order::generateOrderCode(),
-                'customer_id' => (int) $validated['customer_id'],
-                'order_date' => $validated['order_date'],
-                'estimated_finish' => $validated['estimated_finish'] ?? null,
-                'status' => Order::STATUS_DITERIMA,
-                'total_price' => $totalPrice,
-                'notes' => $validated['notes'] ?? null,
-            ]);
-
-            $order->orderDetails()->createMany($detailPayloads);
-
-            return $order;
-        });
+        try {
+            $order = app(TransactionService::class)->createOrder(
+                (int) $validated['customer_id'],
+                $items,
+                $validated['order_date'],
+                $validated['estimated_finish'] ?? null,
+                $validated['notes'] ?? null,
+            );
+        } catch (ServiceInactiveException $e) {
+            throw ValidationException::withMessages(['items' => $e->getMessage()]);
+        } catch (InvalidQuantityException $e) {
+            throw ValidationException::withMessages(['items' => $e->getMessage()]);
+        }
 
         return redirect()
             ->route('orders.show', $order)

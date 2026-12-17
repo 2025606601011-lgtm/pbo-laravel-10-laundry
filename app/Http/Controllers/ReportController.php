@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\Payment;
+use App\Services\ReportService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -23,8 +24,9 @@ class ReportController extends Controller
 
         $payments = $paymentsQuery->paginate(15)->withQueryString();
 
-        $paymentsAll = Payment::query()->whereBetween('payment_date', [$from, $to])->get();
-        $ordersAll = Order::query()->whereBetween('order_date', [$from, $to])->get();
+        $reportService = new ReportService($from, $to);
+        $paymentsAll = $reportService->payments();
+        $ordersAll = $reportService->orders();
 
         $stats = [
             'total_pendapatan' => $paymentsAll->sum('amount'),
@@ -53,6 +55,7 @@ class ReportController extends Controller
             'perMetode' => $perMetode,
             'harian' => $harian,
             'methods' => Payment::methods(),
+            'reportSummary' => $reportService->summary(),
         ]);
     }
 }

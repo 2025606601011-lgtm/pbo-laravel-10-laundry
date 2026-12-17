@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\OverpaymentException;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Services\PaymentService;
+use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -111,7 +113,7 @@ class PaymentController extends Controller
     }
 
     /**
-     * Menyimpan pembayaran (DP, sebagian, atau pelunasan) secara atomik di dalam DB::transaction.
+     * Menyimpan pembayaran (DP, sebagian, atau pelunasan) via PaymentService.
      */
     public function store(Request $request): RedirectResponse
     {
@@ -140,52 +142,21 @@ class PaymentController extends Controller
             ]
         );
 
-        $payment = DB::transaction(function () use ($validated): Payment {
+        try {
             /** @var Order $order */
-            $order = Order::query()
-                ->whereKey((int) $validated['order_id'])
-                ->lockForUpdate()
-                ->firstOrFail();
+            $order = Order::findOrFail((int) $validated['order_id']);
+            $payment = app(PaymentService::class)->recordPayment(
+                $order,
+                (float) $validated['amount'],
+                $validated['method'],
+                $validated['payment_date'],
+                $validated['notes'] ?? null,
+            );
+        } catch (OverpaymentException|DomainException $e) {
+            $field = $e instanceof OverpaymentException ? 'amount' : 'order_id';
 
-            $totalPrice = round((float) $order->total_price, 2);
-            $alreadyPaid = round((float) $order->payments()->sum('amount'), 2);
-            $remainingAmount = round(max(0, $totalPrice - $alreadyPaid), 2);
-            $amount = round((float) $validated['amount'], 2);
-
-            if ($remainingAmount <= 0) {
-                throw ValidationException::withMessages([
-                    'order_id' => "Order {$order->order_code} sudah lunas dan tidak memiliki sisa tagihan.",
-                ]);
-            }
-
-            if ($amount > $remainingAmount) {
-                $formattedRemaining = number_format($remainingAmount, 0, ',', '.');
-
-                throw ValidationException::withMessages([
-                    'amount' => "Nominal pembayaran melebihi sisa tagihan sebesar Rp {$formattedRemaining}.",
-                ]);
-            }
-
-            $newTotalPaid = round($alreadyPaid + $amount, 2);
-            $isSettled = $newTotalPaid >= $totalPrice;
-
-            $payment = Payment::create([
-                'order_id' => $order->id,
-                'payment_code' => Payment::generatePaymentCode(),
-                'payment_date' => $validated['payment_date'],
-                'amount' => $amount,
-                'method' => $validated['method'],
-                'status' => $isSettled ? Payment::STATUS_LUNAS : Payment::STATUS_BELUM_LUNAS,
-                'notes' => $validated['notes'] ?? null,
-            ]);
-
-            if ($isSettled) {
-                $order->payments()->update(['status' => Payment::STATUS_LUNAS]);
-                $payment->refresh();
-            }
-
-            return $payment;
-        });
+            throw ValidationException::withMessages([$field => $e->getMessage()]);
+        }
 
         return redirect()
             ->route('payments.show', $payment)
@@ -223,6 +194,7 @@ class PaymentController extends Controller
         return view('payments.receipt', [
             'payment' => $payment,
             'order' => $payment->order,
+            'summary' => app(PaymentService::class)->billSummary($payment->order),
         ]);
     }
 }
