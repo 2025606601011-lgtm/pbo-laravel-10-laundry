@@ -1,3 +1,10 @@
+nama: FREDA ADI WARDANA
+NIM :2025606601011
+KELAS :A
+
+
+
+
 # LaundryPro — Sistem Informasi Laundry
 
 Aplikasi web **Sistem Informasi Laundry** berbasis **Laravel 12**, dibuat untuk Tugas Besar Praktikum **Pemrograman Berorientasi Objek (PBO)**. Aplikasi mencakup manajemen pelanggan, layanan cuci, transaksi/order, pembayaran (DP & pelunasan), status pengerjaan, laporan pendapatan, dan manajemen pengguna — dengan lapisan domain PBO custom yang dipakai nyata di logika bisnis.
